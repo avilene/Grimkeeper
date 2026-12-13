@@ -30,18 +30,14 @@ vi.mock("../error-reporter.js", () => ({
 import { isActiveGameStoryteller, requireCommandAccess } from "./command-context.js";
 
 const originalAdminIds = process.env.ADMIN_IDS;
-const originalAllowedRoleIds = process.env.ALLOWED_ROLE_IDS;
 
 function restrictedAllowlist() {
   process.env.ADMIN_IDS = "admin-1";
-  process.env.ALLOWED_ROLE_IDS = "global-allowed";
 }
 
 afterEach(() => {
   if (originalAdminIds === undefined) delete process.env.ADMIN_IDS;
   else process.env.ADMIN_IDS = originalAdminIds;
-  if (originalAllowedRoleIds === undefined) delete process.env.ALLOWED_ROLE_IDS;
-  else process.env.ALLOWED_ROLE_IDS = originalAllowedRoleIds;
 });
 
 beforeEach(() => {
@@ -77,7 +73,6 @@ function interaction(overrides: Record<string, unknown> = {}) {
 describe("requireCommandAccess", () => {
   it("allows an Administrator of the invoking guild", async () => {
     delete process.env.ADMIN_IDS;
-    delete process.env.ALLOWED_ROLE_IDS;
     const ix = interaction({ member: { roles: [], permissions: "8" } });
 
     await expect(requireCommandAccess(ix as never)).resolves.toBe(true);
@@ -85,7 +80,6 @@ describe("requireCommandAccess", () => {
 
   it("denies a storyteller from another guild when no explicit allowlist is configured", async () => {
     delete process.env.ADMIN_IDS;
-    delete process.env.ALLOWED_ROLE_IDS;
     getActiveGameForVenue.mockResolvedValue(
       { id: "game-in-g2", stRoleId: "g2-st" } as never,
     );
@@ -109,7 +103,6 @@ describe("requireCommandAccess", () => {
 
   it("denies an ST of another game in the same guild", async () => {
     delete process.env.ADMIN_IDS;
-    delete process.env.ALLOWED_ROLE_IDS;
     getActiveGameForVenue.mockResolvedValue(
       { id: "game-in-this-channel", stRoleId: "channel-st" } as never,
     );

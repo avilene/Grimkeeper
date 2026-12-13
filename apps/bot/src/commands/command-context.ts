@@ -1467,7 +1467,7 @@ export async function previewArchiveSurfaces(
         parts.push(`move to Archives category "${archiveCategoryLabel}"`);
       }
     } else if (!archiveCategoryId && game) {
-      parts.push("no Archives category configured (set in admin Guild settings or ARCHIVE_CATEGORY_ID)");
+      parts.push("no Archives category configured (set in admin Guild settings)");
     }
     channelLines.push({ name, mention: `<#${cid}>`, action: parts.join(" — ") });
   }

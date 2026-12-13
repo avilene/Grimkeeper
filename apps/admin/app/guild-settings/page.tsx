@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { GuildSettingsForm } from "@/components/guild-settings-form";
+import { RefreshGuildNameButton } from "@/components/refresh-guild-name-button";
 import { WarnBanner } from "@/components/banners";
 import { LocalTime } from "@/components/local-time";
 import {
@@ -54,12 +55,16 @@ export default async function GuildSettingsPage() {
               {rows.map((row) => (
                 <TableRow key={row.guildId}>
                   <TableCell>
-                    <Link
-                      href={`/guild-settings/${row.guildId}`}
-                      className="font-mono text-xs text-primary hover:underline"
-                    >
-                      {row.guildId}
-                    </Link>
+                    <div className="space-y-1.5">
+                      <Link
+                        href={`/guild-settings/${row.guildId}`}
+                        className="text-sm font-medium text-primary hover:underline"
+                      >
+                        {row.guildName ?? "Unnamed guild"}
+                      </Link>
+                      <p className="font-mono text-xs text-muted-foreground">{row.guildId}</p>
+                      <RefreshGuildNameButton guildId={row.guildId} />
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {row.allowedRoleIds != null && row.allowedRoleIds !== "" ? (

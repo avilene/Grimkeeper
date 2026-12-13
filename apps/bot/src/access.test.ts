@@ -22,16 +22,10 @@ import {
 } from "./access.js";
 
 const originalAdminIds = process.env.ADMIN_IDS;
-const originalAllowedRoleIds = process.env.ALLOWED_ROLE_IDS;
-const originalAdminRoleIds = process.env.ADMIN_ROLE_IDS;
 
 afterEach(() => {
   if (originalAdminIds === undefined) delete process.env.ADMIN_IDS;
   else process.env.ADMIN_IDS = originalAdminIds;
-  if (originalAllowedRoleIds === undefined) delete process.env.ALLOWED_ROLE_IDS;
-  else process.env.ALLOWED_ROLE_IDS = originalAllowedRoleIds;
-  if (originalAdminRoleIds === undefined) delete process.env.ADMIN_ROLE_IDS;
-  else process.env.ADMIN_ROLE_IDS = originalAdminRoleIds;
   vi.mocked(getGuildSettings).mockReset();
 });
 
@@ -98,21 +92,19 @@ describe("memberHasAnyRole", () => {
 });
 
 describe("resolveGuildAccessConfig", () => {
-  it("uses env when no guild settings row", async () => {
-    process.env.ALLOWED_ROLE_IDS = "env-role";
-    process.env.ADMIN_ROLE_IDS = "env-admin";
+  it("does not use environment role settings when no guild settings row exists", async () => {
     vi.mocked(getGuildSettings).mockResolvedValue(null);
 
     const config = await resolveGuildAccessConfig("g1");
-    expect([...config.allowedRoleIds]).toEqual(["env-role"]);
-    expect([...config.adminRoleIds]).toEqual(["env-admin"]);
+    expect([...config.allowedRoleIds]).toEqual([]);
+    expect([...config.adminRoleIds]).toEqual([]);
     expect(config.allowedRolesFromDb).toBe(false);
   });
 
   it("prefers guild DB allowed roles over env", async () => {
-    process.env.ALLOWED_ROLE_IDS = "env-role";
     vi.mocked(getGuildSettings).mockResolvedValue({
       guildId: "g1",
+      guildName: null,
       allowedRoleIds: "guild-role",
       adminRoleIds: null,
       reminderRoleIds: null,
@@ -128,9 +120,9 @@ describe("resolveGuildAccessConfig", () => {
   });
 
   it("treats empty DB allowedRoleIds as open for this guild", async () => {
-    process.env.ALLOWED_ROLE_IDS = "env-role";
     vi.mocked(getGuildSettings).mockResolvedValue({
       guildId: "g1",
+      guildName: null,
       allowedRoleIds: "",
       adminRoleIds: null,
       reminderRoleIds: null,
@@ -149,7 +141,6 @@ describe("resolveGuildAccessConfig", () => {
 describe("canUseBot", () => {
   it("allows everyone when no allowlist is configured", async () => {
     delete process.env.ADMIN_IDS;
-    delete process.env.ALLOWED_ROLE_IDS;
     vi.mocked(getGuildSettings).mockResolvedValue(null);
     await expect(
       canUseBot({ user: { id: "anyone" }, guildId: "g1", member: { roles: [] } } as never),
@@ -158,7 +149,6 @@ describe("canUseBot", () => {
 
   it("allows ADMIN_IDS users", async () => {
     process.env.ADMIN_IDS = "admin1,admin2";
-    process.env.ALLOWED_ROLE_IDS = "role-a";
     vi.mocked(getGuildSettings).mockResolvedValue(null);
     await expect(canUseBot({ user: { id: "admin2" }, guildId: "g1" } as never)).resolves.toBe(true);
     await expect(
@@ -170,10 +160,19 @@ describe("canUseBot", () => {
     ).resolves.toBe(false);
   });
 
-  it("allows ALLOWED_ROLE_IDS from the interaction payload without a member fetch", async () => {
+  it("allows guild-configured roles from the interaction payload without a member fetch", async () => {
     process.env.ADMIN_IDS = "admin-1";
-    process.env.ALLOWED_ROLE_IDS = "town-st,other-st";
-    vi.mocked(getGuildSettings).mockResolvedValue(null);
+    vi.mocked(getGuildSettings).mockResolvedValue({
+      guildId: "g1",
+      guildName: null,
+      allowedRoleIds: "town-st,other-st",
+      adminRoleIds: null,
+      reminderRoleIds: null,
+      reminderPingRoleId: null,
+      archiveCategoryId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     const fetch = vi.fn();
     const interaction = {
       user: { id: "st-user" },
@@ -187,9 +186,9 @@ describe("canUseBot", () => {
   });
 
   it("uses per-guild allowed roles instead of env", async () => {
-    process.env.ALLOWED_ROLE_IDS = "env-only";
     vi.mocked(getGuildSettings).mockResolvedValue({
       guildId: "g2",
+      guildName: null,
       allowedRoleIds: "guild-st",
       adminRoleIds: null,
       reminderRoleIds: null,
@@ -216,7 +215,6 @@ describe("canUseBot", () => {
   });
 
   it("reads GuildMember role cache when present", async () => {
-    process.env.ALLOWED_ROLE_IDS = "role-st";
     vi.mocked(getGuildSettings).mockResolvedValue(null);
     const cache = new Map([["role-st", { id: "role-st" }]]);
     await expect(
@@ -228,9 +226,8 @@ describe("canUseBot", () => {
     ).resolves.toBe(true);
   });
 
-  it("denies users who are on neither ADMIN_IDS nor ALLOWED_ROLE_IDS", async () => {
+  it("denies users who are on neither ADMIN_IDS nor the configured guild allowlist", async () => {
     process.env.ADMIN_IDS = "admin-1";
-    process.env.ALLOWED_ROLE_IDS = "allowed-role";
     vi.mocked(getGuildSettings).mockResolvedValue(null);
     await expect(
       canUseBot({
@@ -246,16 +243,24 @@ describe("canUseBot", () => {
 describe("isInExplicitAllowlist", () => {
   it("is false when no allowlist is configured", async () => {
     delete process.env.ADMIN_IDS;
-    delete process.env.ALLOWED_ROLE_IDS;
     vi.mocked(getGuildSettings).mockResolvedValue(null);
     await expect(
       isInExplicitAllowlist({ user: { id: "anyone" }, guildId: "g1" } as never),
     ).resolves.toBe(false);
   });
 
-  it("matches payload roles", async () => {
-    process.env.ALLOWED_ROLE_IDS = "role-a";
-    vi.mocked(getGuildSettings).mockResolvedValue(null);
+  it("matches database-configured payload roles", async () => {
+    vi.mocked(getGuildSettings).mockResolvedValue({
+      guildId: "g1",
+      guildName: null,
+      allowedRoleIds: "role-a",
+      adminRoleIds: null,
+      reminderRoleIds: null,
+      reminderPingRoleId: null,
+      archiveCategoryId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     await expect(
       isInExplicitAllowlist({
         user: { id: "u1" },

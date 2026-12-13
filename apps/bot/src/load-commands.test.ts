@@ -39,6 +39,5 @@ describe("loadCommandModules", () => {
     );
     expect(source).not.toContain("requireCommandAccess");
     expect(source).not.toContain("ADMIN_IDS");
-    expect(source).not.toContain("ALLOWED_ROLE_IDS");
   });
 });

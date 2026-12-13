@@ -81,7 +81,7 @@ async function scheduleReminderFromInteraction(
   if (scope.kind === "channel" && !pingRoleId) {
     await replyOrEditInteraction(interaction, {
       content:
-        "Provide a `ping_role` or set the ping role via `/setup configure` (or `REMINDER_PING_ROLE_ID`).",
+        "Provide a `ping_role` or set the ping role via `/setup configure`.",
       ...EPHEMERAL,
     });
     return;
@@ -169,7 +169,7 @@ async function batchRemindersFromInteraction(
   if (scope.kind === "channel" && pingRoleIds.length === 0) {
     await replyOrEditInteraction(interaction, {
       content:
-        "Provide `ping_roles` or set the ping role via `/setup configure` (or `REMINDER_PING_ROLE_ID`).",
+        "Provide `ping_roles` or set the ping role via `/setup configure`.",
       ...EPHEMERAL,
     });
     return;
@@ -282,7 +282,7 @@ export class ReminderAliasCommands {
     hoursInput: string,
     @SlashOption({
       name: "ping_roles",
-      description: "Roles to ping (@mentions or IDs). Defaults to REMINDER_PING_ROLE_ID or players.",
+      description: "Roles to ping (@mentions or IDs). Defaults to the guild setting or players.",
       type: ApplicationCommandOptionType.String,
       required: false,
     })
@@ -455,7 +455,7 @@ export class StReminderCommands {
     channel: "day" | "town" | undefined,
     @SlashOption({
       name: "ping_role",
-      description: "Role to ping (channel reminders; defaults to REMINDER_PING_ROLE_ID)",
+      description: "Role to ping (channel reminders; defaults to the guild setting)",
       type: ApplicationCommandOptionType.Role,
       required: false,
     })
@@ -501,7 +501,7 @@ export class StReminderCommands {
     hoursInput: string,
     @SlashOption({
       name: "ping_roles",
-      description: "Roles to ping (@mentions or IDs). Defaults to REMINDER_PING_ROLE_ID or players.",
+      description: "Roles to ping (@mentions or IDs). Defaults to the guild setting or players.",
       type: ApplicationCommandOptionType.String,
       required: false,
     })

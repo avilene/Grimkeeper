@@ -106,13 +106,9 @@ export async function addGuildSettingRoleIds(
 }
 
 /**
- * Guild archive category: DB row first, then ARCHIVE_CATEGORY_ID env fallback.
+ * Guild archive category from the per-guild settings row.
  */
 export async function resolveArchiveCategoryId(guildId: string): Promise<string | null> {
   const settings = await getGuildSettings(guildId);
-  const fromDb = settings?.archiveCategoryId?.trim();
-  if (fromDb) return fromDb;
-
-  const fromEnv = process.env.ARCHIVE_CATEGORY_ID?.trim();
-  return fromEnv || null;
+  return settings?.archiveCategoryId?.trim() || null;
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { GuildSettingsForm } from "@/components/guild-settings-form";
+import { RefreshGuildNameButton } from "@/components/refresh-guild-name-button";
 import { prisma } from "@/lib/db";
 import { redirectAdminNotFound } from "@/lib/not-found";
 import { requireAdmin } from "@/lib/session";
@@ -35,8 +36,9 @@ export default async function GuildSettingsDetailPage({
         <Link href="/guild-settings" className="text-sm text-primary hover:underline">
           ← Guild settings
         </Link>
-        <h1 className="text-2xl font-bold">Guild settings</h1>
+        <h1 className="text-2xl font-bold">{row.guildName ?? "Guild settings"}</h1>
         <p className="font-mono text-sm text-muted-foreground">{row.guildId}</p>
+        <RefreshGuildNameButton guildId={row.guildId} />
       </div>
       <GuildSettingsForm
         row={{

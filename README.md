@@ -30,7 +30,6 @@ Discord -> Adapter -> Engine -> Events -> Projections -> Persistence
    - `DISCORD_CLIENT_ID` — application ID
    - optional access control:
      - `ADMIN_IDS` — comma-separated Discord user IDs allowed to use commands (all guilds)
-     - `ALLOWED_ROLE_IDS` — fallback role IDs when a guild has no `/setup` allowlist yet
      - After inviting the bot, run `/setup configure` in that server (Manage Server)
 
 4. Push the database schema:
@@ -45,7 +44,7 @@ Discord -> Adapter -> Engine -> Events -> Projections -> Persistence
 
 6. Invite the bot to your server with the `applications.commands` scope.
 
-If both `ADMIN_IDS` and `ALLOWED_ROLE_IDS` are empty, everyone in the guild can use bot commands.
+If `ADMIN_IDS` is empty and the guild has no configured allowlist, everyone in that guild can use bot commands.
 
 ## Commands
 

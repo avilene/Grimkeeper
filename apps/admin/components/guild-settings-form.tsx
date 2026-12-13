@@ -58,7 +58,7 @@ export function GuildSettingsForm({ row }: { row?: GuildSettingsFields }) {
             defaultValue={row?.allowedRoleIds ?? ""}
           />
           <p className="text-xs text-muted-foreground">
-            Who can use bot commands. Leave empty to use the shared bot default. Prefer{" "}
+            Who can use bot commands. Leave empty to allow everyone. Prefer{" "}
             <code>/setup configure</code> in Discord.
           </p>
         </div>
@@ -72,7 +72,7 @@ export function GuildSettingsForm({ row }: { row?: GuildSettingsFields }) {
             defaultValue={row?.adminRoleIds ?? ""}
           />
           <p className="text-xs text-muted-foreground">
-            Helper roles for private ST threads and pins. Leave empty for the shared bot default.
+            Helper roles for private ST threads and pins.
           </p>
         </div>
         <div className="space-y-1.5">
@@ -85,8 +85,7 @@ export function GuildSettingsForm({ row }: { row?: GuildSettingsFields }) {
             defaultValue={row?.reminderRoleIds ?? ""}
           />
           <p className="text-xs text-muted-foreground">
-            Who can manage channel reminders when there is no active game. Leave empty for the shared
-            bot default.
+            Who can manage channel reminders when there is no active game.
           </p>
         </div>
         <div className="space-y-1.5">
@@ -99,7 +98,7 @@ export function GuildSettingsForm({ row }: { row?: GuildSettingsFields }) {
             defaultValue={row?.reminderPingRoleId ?? ""}
           />
           <p className="text-xs text-muted-foreground">
-            Default ping for channel reminders. Leave empty for the shared bot default.
+            Default ping for channel reminders.
           </p>
         </div>
         <div className="space-y-1.5 sm:col-span-2">
@@ -113,7 +112,7 @@ export function GuildSettingsForm({ row }: { row?: GuildSettingsFields }) {
           />
           <p className="text-xs text-muted-foreground">
             Town (and kib channel) move here on <code>/st do archive</code>. Overrides{" "}
-            <code>ARCHIVE_CATEGORY_ID</code> env when set.
+            any previously configured archive category.
           </p>
         </div>
         <div className="col-span-full flex flex-wrap items-center gap-3">

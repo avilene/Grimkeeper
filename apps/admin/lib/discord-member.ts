@@ -16,6 +16,10 @@ type ChannelResponse = {
   name?: string;
 };
 
+type GuildResponse = {
+  name?: string;
+};
+
 const memberRoleCache = new Map<string, Set<string> | null>();
 const memberNameCache = new Map<string, string | null>();
 const channelNameCache = new Map<string, string | null>();
@@ -123,6 +127,27 @@ export async function fetchChannelName(channelId: string): Promise<string | null
     return name;
   } catch {
     channelNameCache.set(channelId, null);
+    return null;
+  }
+}
+
+/**
+ * Current Discord server name. This deliberately has no process cache: callers
+ * persist it themselves when a user explicitly chooses to refresh it.
+ */
+export async function fetchGuildName(guildId: string): Promise<string | null> {
+  const token = botToken();
+  if (!token || !guildId) return null;
+
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${encodeURIComponent(guildId)}`, {
+      headers: { Authorization: `Bot ${token}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as GuildResponse;
+    return body.name?.trim() || null;
+  } catch {
     return null;
   }
 }

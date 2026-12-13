@@ -6,6 +6,7 @@ import type { SaveResult } from "@/lib/action-result";
 import { prisma } from "@/lib/db";
 import { captureAdminException } from "@/lib/sentry";
 import { requireAdmin } from "@/lib/session";
+import { fetchGuildName } from "@/lib/discord-member";
 
 export type { SaveResult };
 
@@ -82,6 +83,31 @@ export async function deleteGuildSettings(
     return { ok: true, message: "Guild settings deleted." };
   } catch (err) {
     captureAdminException(err, { action: "deleteGuildSettings" });
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function refreshGuildName(
+  guildId: string,
+  _prev: SaveResult | null,
+  _formData: FormData,
+): Promise<SaveResult> {
+  await requireAdmin();
+  try {
+    const guildName = await fetchGuildName(guildId);
+    if (!guildName) {
+      return { ok: false, message: "Could not fetch this guild's name from Discord." };
+    }
+
+    await prisma.guildSettings.update({
+      where: { guildId },
+      data: { guildName },
+    });
+    revalidatePath("/guild-settings");
+    revalidatePath(`/guild-settings/${guildId}`);
+    return { ok: true, message: `Updated name to ${guildName}.` };
+  } catch (err) {
+    captureAdminException(err, { action: "refreshGuildName", guildId });
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
 }

@@ -23,10 +23,7 @@ export type GuildAccessConfig = {
   reminderRoleIds: Set<string>;
   /** Default ping role for channel reminders. */
   reminderPingRoleId: string | null;
-  /**
-   * True when this guild has an explicit allowedRoleIds value in GuildSettings
-   * (including empty string = open). False means env ALLOWED_ROLE_IDS still applies.
-   */
+  /** True when this guild has an explicit allowedRoleIds value (including empty = open). */
   allowedRolesFromDb: boolean;
 };
 
@@ -47,23 +44,18 @@ export function isAllowedUserId(userId: string | null | undefined): boolean {
 }
 
 /**
- * Per-guild access config: GuildSettings columns when set, else env fallbacks.
- * `allowedRoleIds` null in DB → env; empty string in DB → open for this guild.
+ * Per-guild access config. Guild-specific settings live only in the database;
+ * `ADMIN_IDS` is intentionally the one global environment-backed override.
  */
 export async function resolveGuildAccessConfig(
   guildId: string | null | undefined,
 ): Promise<GuildAccessConfig> {
-  const envAllowed = parseList(process.env.ALLOWED_ROLE_IDS);
-  const envAdmin = parseList(process.env.ADMIN_ROLE_IDS);
-  const envReminder = parseList(process.env.REMINDER_ROLE_IDS);
-  const envPing = process.env.REMINDER_PING_ROLE_ID?.trim() || null;
-
   if (!guildId) {
     return {
-      allowedRoleIds: envAllowed,
-      adminRoleIds: envAdmin,
-      reminderRoleIds: envReminder,
-      reminderPingRoleId: envPing,
+      allowedRoleIds: new Set(),
+      adminRoleIds: new Set(),
+      reminderRoleIds: new Set(),
+      reminderPingRoleId: null,
       allowedRolesFromDb: false,
     };
   }
@@ -72,19 +64,10 @@ export async function resolveGuildAccessConfig(
   const allowedRolesFromDb = settings != null && settings.allowedRoleIds != null;
 
   return {
-    allowedRoleIds: allowedRolesFromDb
-      ? parseList(settings.allowedRoleIds)
-      : envAllowed,
-    adminRoleIds:
-      settings?.adminRoleIds != null ? parseList(settings.adminRoleIds) : envAdmin,
-    reminderRoleIds:
-      settings?.reminderRoleIds != null
-        ? parseList(settings.reminderRoleIds)
-        : envReminder,
-    reminderPingRoleId:
-      settings?.reminderPingRoleId != null
-        ? settings.reminderPingRoleId.trim() || null
-        : envPing,
+    allowedRoleIds: parseList(settings?.allowedRoleIds),
+    adminRoleIds: parseList(settings?.adminRoleIds),
+    reminderRoleIds: parseList(settings?.reminderRoleIds),
+    reminderPingRoleId: settings?.reminderPingRoleId?.trim() || null,
     allowedRolesFromDb,
   };
 }
@@ -257,10 +240,9 @@ export async function canManageChannelReminders(interaction: AccessInteraction):
   return hasReminderManagerRole(interaction);
 }
 
-/** @deprecated Prefer getReminderPingRoleIdForGuild — env-only fallback. */
+/** @deprecated Prefer getReminderPingRoleIdForGuild. */
 export function getReminderPingRoleId(): string | null {
-  const roleId = process.env.REMINDER_PING_ROLE_ID?.trim();
-  return roleId || null;
+  return null;
 }
 
 export async function getReminderPingRoleIdForGuild(
@@ -270,9 +252,9 @@ export async function getReminderPingRoleIdForGuild(
   return config.reminderPingRoleId;
 }
 
-/** @deprecated Prefer getAdminRoleIdsForGuild — env-only fallback. */
+/** @deprecated Prefer getAdminRoleIdsForGuild. */
 export function getAdminRoleIds(): Set<string> {
-  return parseList(process.env.ADMIN_ROLE_IDS);
+  return new Set();
 }
 
 export async function getAdminRoleIdsForGuild(

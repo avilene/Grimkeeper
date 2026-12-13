@@ -98,7 +98,7 @@ await syncGameProjectionFromEngine(game.id, engine);
 
 ### Modifying access control
 
-`src/access.ts` — `resolveGuildAccessConfig(guildId)` loads role lists from `GuildSettings` when set, else env (`ALLOWED_ROLE_IDS`, `ADMIN_ROLE_IDS`, `REMINDER_ROLE_IDS`, `REMINDER_PING_ROLE_ID`). Global `ADMIN_IDS` always apply.  
+`src/access.ts` — `resolveGuildAccessConfig(guildId)` loads role lists from `GuildSettings`. Global `ADMIN_IDS` always apply.
 `canUseBot()` is the top-level gate. Most commands call it early.  
 New servers: `/setup show` · `/setup configure` (Manage Server or `ADMIN_IDS`).
 
@@ -121,12 +121,7 @@ New servers: `/setup show` · `/setup configure` (Manage Server or `ADMIN_IDS`).
 | `DISCORD_CLIENT_ID` | ✅ | Application ID |
 | `DATABASE_URL` | ✅ | SQLite path (`file:./…`) |
 | `ADMIN_IDS` | optional | Comma-separated Discord user IDs with full access (all guilds) |
-| `ALLOWED_ROLE_IDS` | optional | Fallback role IDs when guild has no `/setup` allowlist |
-| `ADMIN_ROLE_IDS` | optional | Fallback helper role IDs (overridden by `/setup`) |
-| `REMINDER_ROLE_IDS` | optional | Fallback reminder-manager roles |
-| `REMINDER_PING_ROLE_ID` | optional | Fallback channel-reminder ping role |
 | `ST_QUEUE_THREAD_ID` | optional | Legacy default thread ID for the live ST queue panel (prefer `/st queue set`) |
-| `ARCHIVE_CATEGORY_ID` | optional | Category for archived town channels |
 | `ERROR_CHANNEL_ID` | optional | Discord channel for error notifications |
 | `DEV_MODE` | optional | `true` enables `/dev` commands |
 | `SENTRY_DSN` | optional | Sentry project DSN for the bot |

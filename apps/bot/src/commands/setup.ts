@@ -73,18 +73,13 @@ async function buildSetupEmbed(guildId: string, guildName: string): Promise<Embe
   const archiveId = await resolveArchiveCategoryId(guildId);
   const queueBoard = await getQueueBoardByGuild(guildId);
 
-  const allowedSource = effective.allowedRolesFromDb
-    ? "set for this server"
-    : "using shared bot defaults";
-  const adminSource =
-    settings.adminRoleIds != null ? "set for this server" : "using shared bot defaults";
-  const reminderSource =
-    settings.reminderRoleIds != null ? "set for this server" : "using shared bot defaults";
-  const pingSource =
-    settings.reminderPingRoleId != null ? "set for this server" : "using shared bot defaults";
+  const allowedSource = effective.allowedRolesFromDb ? "set for this server" : "open to everyone";
+  const adminSource = settings.adminRoleIds != null ? "set for this server" : "not configured";
+  const reminderSource = settings.reminderRoleIds != null ? "set for this server" : "not configured";
+  const pingSource = settings.reminderPingRoleId != null ? "set for this server" : "not configured";
   const archiveSource = settings.archiveCategoryId?.trim()
     ? "set for this server"
-    : "using shared bot defaults";
+    : "not configured";
 
   return new EmbedBuilder()
     .setTitle(`Grimkeeper setup — ${guildName}`)

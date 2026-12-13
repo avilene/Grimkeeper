@@ -252,24 +252,25 @@ model StQueueMember {
 /** Per-guild Discord configuration (roles, archive category, etc.). */
 model GuildSettings {
   guildId           String   @id
+  /** Cached Discord server name. Refreshed manually from the admin UI. */
+  guildName         String?
   /** Discord category ID for archived game town channels. */
   archiveCategoryId String?
   /**
    * Comma-separated Discord role IDs allowed to use bot commands in this guild.
-   * null = fall back to ALLOWED_ROLE_IDS env; empty string = open to everyone here.
+   * null or empty = open to everyone in this guild.
    */
   allowedRoleIds    String?
   /**
    * Comma-separated role IDs that can help in private ST/player threads
-   * (pin overwrites, log thread membership). null = ADMIN_ROLE_IDS env.
+   * (pin overwrites, log thread membership).
    */
   adminRoleIds      String?
   /**
    * Comma-separated role IDs that can manage channel reminders without an active game.
-   * null = REMINDER_ROLE_IDS env.
    */
   reminderRoleIds   String?
-  /** Default role pinged by channel reminders. null = REMINDER_PING_ROLE_ID env. */
+  /** Default role pinged by channel reminders. */
   reminderPingRoleId String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
