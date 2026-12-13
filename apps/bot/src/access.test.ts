@@ -14,6 +14,7 @@ import {
   canUseBot,
   interactionMemberHasAnyRole,
   interactionMemberHasRole,
+  isGuildAdministrator,
   isInExplicitAllowlist,
   memberHasAnyRole,
   resolveGuildAccessConfig,
@@ -284,5 +285,23 @@ describe("canConfigureGuild", () => {
         memberPermissions: { has: (bit: bigint) => bit === 0x20n },
       } as never),
     ).resolves.toBe(true);
+  });
+});
+
+describe("isGuildAdministrator", () => {
+  it("recognizes the Administrator bit from the interaction payload", async () => {
+    await expect(
+      isGuildAdministrator({
+        member: { permissions: "8" },
+      } as never),
+    ).resolves.toBe(true);
+  });
+
+  it("does not treat ordinary guild members as administrators", async () => {
+    await expect(
+      isGuildAdministrator({
+        member: { permissions: "0" },
+      } as never),
+    ).resolves.toBe(false);
   });
 });

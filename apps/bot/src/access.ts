@@ -220,6 +220,31 @@ export async function isInExplicitAllowlist(interaction: AccessInteraction): Pro
   return userMatchesAllowlist(interaction, config.allowedRoleIds);
 }
 
+/** True when the invoking member has Discord's Administrator permission in this guild. */
+export async function isGuildAdministrator(interaction: AccessInteraction): Promise<boolean> {
+  const member = interaction.member;
+  if (member && "permissions" in member) {
+    const permissions = member.permissions;
+    if (typeof permissions === "string") {
+      return (BigInt(permissions) & PermissionFlagsBits.Administrator) !== 0n;
+    }
+    if (permissions && typeof permissions === "object" && "has" in permissions) {
+      return permissions.has(PermissionFlagsBits.Administrator);
+    }
+  }
+
+  // Discord includes permissions on every guild interaction payload. If a
+  // caller supplied a member-shaped object without them, fail closed rather
+  // than granting access based on an unrelated cached/fetched member.
+  if (member) return false;
+
+  const userId = interaction.user?.id;
+  const guild = interaction.guild;
+  if (!userId || !guild) return false;
+  const fetched = await fetchGuildMemberWithTimeout(guild, userId, undefined, { force: true });
+  return fetched?.permissions.has(PermissionFlagsBits.Administrator) ?? false;
+}
+
 export async function hasReminderManagerRole(interaction: AccessInteraction): Promise<boolean> {
   const config = await resolveGuildAccessConfig(interaction.guildId);
   if (config.reminderRoleIds.size === 0) return false;

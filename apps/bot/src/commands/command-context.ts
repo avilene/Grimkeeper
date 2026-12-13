@@ -41,6 +41,7 @@ import {
   fetchGuildMemberWithTimeout,
   getAdminRoleIdsForGuild,
   getReminderPingRoleIdForGuild,
+  isGuildAdministrator,
   isInExplicitAllowlist,
   memberHasAnyRole,
   type AccessInteraction,
@@ -756,19 +757,47 @@ export type CommandAccessOptions = {
   extraRoleIds?: readonly string[];
 };
 
+type ProtectedInteraction = AccessInteraction & {
+  user: { id: string };
+  guildId: string | null;
+  guild: Guild | null;
+  channelId: string | null;
+  channel?: CommandInteraction["channel"] | null;
+  inGuild?: () => boolean;
+};
+
 /**
- * Global allowlist, optional extra roles (setup ST), or ST of an active game in this guild.
+ * True only when the caller is a storyteller for the active game at this
+ * interaction's channel (or a related kib/voting thread). Do not use the
+ * guild-wide ST check for protected commands: a server can host many games.
+ */
+export async function isInteractionGameStoryteller(
+  interaction: ProtectedInteraction,
+): Promise<boolean> {
+  const game = await resolveActiveGameForInteraction(interaction);
+  if (!game) return false;
+
+  const engine = await loadEngine(game.id);
+  return canActAsStoryteller(interaction, game, engine);
+}
+
+/**
+ * Explicit allowlist, invoking-guild Administrator, optional setup role, or storyteller
+ * of the game at this interaction's channel.
  * Day-play uses `requireDayPlayAccess` so seated players are not locked out.
  */
 export async function userHasCommandAccess(
-  interaction: AccessInteraction,
+  interaction: ProtectedInteraction,
   options?: CommandAccessOptions,
 ): Promise<boolean> {
-  if (await canUseBot(interaction)) return true;
+  // `canUseBot()` intentionally permits everyone when no global allowlist is
+  // configured, which is right for player commands but must never grant ST access.
+  if (await isInExplicitAllowlist(interaction)) return true;
+  if (await isGuildAdministrator(interaction)) return true;
   if (options?.extraRoleIds?.length && (await memberHasAnyRole(interaction, options.extraRoleIds))) {
     return true;
   }
-  return isActiveGameStoryteller(interaction);
+  return isInteractionGameStoryteller(interaction);
 }
 
 export async function requireCommandAccess(
@@ -828,6 +857,7 @@ export async function canActAsStoryteller(
   game: GameRoleIds,
   engine: { isStoryteller: (userId: string) => boolean },
 ): Promise<boolean> {
+  if (await isGuildAdministrator(interaction)) return true;
   if (await memberHasGameStRole(interaction, game)) return true;
   if (engine.isStoryteller(interaction.user.id)) return true;
   if (await isInExplicitAllowlist(interaction)) return true;
