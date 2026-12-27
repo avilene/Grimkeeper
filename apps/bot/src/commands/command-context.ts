@@ -7,6 +7,8 @@ import {
   ChannelType,
   MessageFlags,
   PermissionFlagsBits,
+  OverwriteType,
+  type GuildChannel,
   Role,
   ThreadAutoArchiveDuration,
   type GuildTextBasedChannel,
@@ -1863,13 +1865,14 @@ async function allowPinMessages(
   channel: {
     id: string;
     permissionOverwrites: {
-      edit: (id: string, perms: typeof ST_PIN_PERMISSION) => Promise<unknown>;
+      edit: (id: string, perms: typeof ST_PIN_PERMISSION, options: { type: OverwriteType }) => Promise<unknown>;
     };
   },
   targetId: string,
+  type: OverwriteType,
 ): Promise<boolean> {
   try {
-    await channel.permissionOverwrites.edit(targetId, ST_PIN_PERMISSION);
+    await channel.permissionOverwrites.edit(targetId, ST_PIN_PERMISSION, { type });
     return true;
   } catch (error) {
     log("warn", "permissions.pin.failed", {
@@ -1926,27 +1929,44 @@ export async function applyChannelPinPermissions(
   const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (!channel || channel.isThread() || !("permissionOverwrites" in channel)) return empty;
 
+  const adminRoleIds = await getAdminRoleIdsForGuild(guild.id);
+  const targets = await resolvePermissionRoleTargets(guild, channel.id, [...roleIds, ...adminRoleIds]);
+  return applyPinPermissions(guild, channel, targets);
+}
+
+/** Use the current guild's live role list, including when saved helper IDs are stale. */
+async function resolvePermissionRoleTargets(guild: Guild, channelId: string, roleIds: readonly string[]) {
+  const requested = [...new Set(roleIds.filter(Boolean))];
+  if (!requested.length) return { valid: new Set<string>(), invalidCount: 0 };
+  const roles = await guild.roles.fetch().catch((error: unknown) => {
+    log("warn", "permissions.roles.fetch.failed", { guildId: guild.id, channelId, ...serializeError(error) });
+    return null;
+  });
+  const valid = new Set(requested.filter((id) => roles?.has(id)));
+  const invalid = requested.filter((id) => !valid.has(id));
+  if (invalid.length && roles) {
+    log("warn", "permissions.roles.invalid", { guildId: guild.id, channelId, roleIds: invalid });
+  }
+  return { valid, invalidCount: invalid.length };
+}
+
+async function applyPinPermissions(
+  guild: Guild,
+  channel: GuildChannel,
+  targets: Awaited<ReturnType<typeof resolvePermissionRoleTargets>>,
+): Promise<ChannelPinPermissionsResult> {
   const botPerms = await inspectBotChannelPerms(guild, channel);
   let pinOk = 0;
-  let pinFailed = 0;
-  const adminRoleIds = await getAdminRoleIdsForGuild(guild.id);
-  const targets = [
-    ...roleIds.filter(Boolean),
-    ...adminRoleIds,
-    ...(guild.client.user?.id ? [guild.client.user.id] : []),
-  ];
-  for (const targetId of new Set(targets)) {
-    if (await allowPinMessages(channel, targetId)) pinOk++;
+  let pinFailed = targets.invalidCount;
+  for (const roleId of targets.valid) {
+    if (await allowPinMessages(channel, roleId, OverwriteType.Role)) pinOk++;
     else pinFailed++;
   }
-
-  return {
-    channelId: channel.id,
-    skipped: false,
-    pinOk,
-    pinFailed,
-    ...botPerms,
-  };
+  if (guild.client.user?.id) {
+    if (await allowPinMessages(channel, guild.client.user.id, OverwriteType.Member)) pinOk++;
+    else pinFailed++;
+  }
+  return { channelId: channel.id, skipped: false, pinOk, pinFailed, ...botPerms };
 }
 
 export async function applyGameChannelPermissions(
@@ -1967,20 +1987,24 @@ export async function applyGameChannelPermissions(
     };
   }
 
-  // ST (+ admins): full thread control so they can join private player threads and invite helpers.
-  await channel.permissionOverwrites.edit(stRoleId, ST_THREAD_PERMISSIONS).catch(() => undefined);
-  await channel.permissionOverwrites
-    .edit(playersRoleId, PLAYER_THREAD_PERMISSIONS)
-    .catch(() => undefined);
+  const adminRoleIds = await getAdminRoleIdsForGuild(guild.id);
+  const targets = await resolvePermissionRoleTargets(guild, channel.id, [stRoleId, playersRoleId, ...adminRoleIds]);
+  const applyThreadPermissions = async (roleId: string, permissions: typeof ST_THREAD_PERMISSIONS | typeof PLAYER_THREAD_PERMISSIONS) => {
+    if (!targets.valid.has(roleId)) return;
+    await channel.permissionOverwrites.edit(roleId, permissions, { type: OverwriteType.Role }).catch((error: unknown) => {
+      log("warn", "permissions.threads.failed", { guildId: guild.id, channelId: channel.id, roleId, ...serializeError(error) });
+    });
+  };
 
-  for (const adminRoleId of await getAdminRoleIdsForGuild(guild.id)) {
-    await channel.permissionOverwrites
-      .edit(adminRoleId, ST_THREAD_PERMISSIONS)
-      .catch(() => undefined);
+  // ST (+ admins): full thread control so they can join private player threads and invite helpers.
+  await applyThreadPermissions(stRoleId, ST_THREAD_PERMISSIONS);
+  await applyThreadPermissions(playersRoleId, PLAYER_THREAD_PERMISSIONS);
+  for (const adminRoleId of adminRoleIds) {
+    await applyThreadPermissions(adminRoleId, ST_THREAD_PERMISSIONS);
   }
 
   // ST + players: native Discord pin in town and every thread under it (incl. private ST threads).
-  return applyChannelPinPermissions(guild, channelId, [stRoleId, playersRoleId]);
+  return applyPinPermissions(guild, channel, targets);
 }
 
 export type SyncGameChannelPermissionsResult = {

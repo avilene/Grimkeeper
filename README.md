@@ -54,6 +54,7 @@ Player day play uses top-level slash commands. Storytellers also use top-level c
 |---------|-------------|
 | `/setup show` / `configure` / `clear` | Per-server roles + archive category (Manage Server) |
 | `/game setup` | Create a game with existing ST / player / kib roles |
+| `/game setup-ids` | Same as setup, using copied role IDs if Discord’s role picker fails |
 | `/game help` | Player command guide (`search:` filters by name/description) |
 | `/nominate` | Nominate a player |
 | `/defend` | Add defense on an open nomination against you |

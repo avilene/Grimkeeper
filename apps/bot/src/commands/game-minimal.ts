@@ -7,11 +7,14 @@ import {
   MessageFlags,
   Role,
   type GuildBasedChannel,
+  type APIRole,
 } from "discord.js";
 import { Discord, Slash, SlashGroup, SlashOption } from "discordx";
 import { getActiveGameForChannel, listActiveGamesForGuild, prisma } from "@grimkeeper/database";
 import { GameCommandKind, GameEngine } from "@grimkeeper/engine";
 
+import { interactionMemberHasRole } from "../access.js";
+import { log, serializeError } from "../logger.js";
 import { isDevMode } from "../dev.js";
 import { ensureLogThread, postGameLog, postGameLogRoleChange } from "../game-log-thread.js";
 import {
@@ -59,21 +62,21 @@ export class GameCommandsMinimal {
       type: ApplicationCommandOptionType.Role,
       required: true,
     })
-    stRole: Role,
+    stRole: Role | APIRole | undefined,
     @SlashOption({
       name: "player_role",
       description: "Existing player role",
       type: ApplicationCommandOptionType.Role,
       required: true,
     })
-    playerRole: Role,
+    playerRole: Role | APIRole | undefined,
     @SlashOption({
       name: "kib",
       description: "Existing kib/spectator role",
       type: ApplicationCommandOptionType.Role,
       required: true,
     })
-    kibRole: Role,
+    kibRole: Role | APIRole | undefined,
     @SlashOption({
       name: "kib_thread",
       description: "Existing kib channel or thread (optional; auto-creates a kib thread if omitted)",
@@ -99,11 +102,91 @@ export class GameCommandsMinimal {
     logThread: GuildBasedChannel | undefined,
     interaction: CommandInteraction,
   ): Promise<void> {
-    if (!(await requireCommandAccess(interaction, { extraRoleIds: [stRole.id] }))) return;
+    return this.setupWithRoleIds(stRole?.id, playerRole?.id, kibRole?.id, kibVenue, logThread, interaction);
+  }
 
+  @Slash({ name: "setup-ids", description: "Set up a game by role IDs if Discord's role picker fails" })
+  async setupIds(
+    @SlashOption({ name: "st", description: "Storyteller role ID (Copy Role ID)", type: ApplicationCommandOptionType.String, required: true })
+    stRoleId: string,
+    @SlashOption({ name: "player_role", description: "Player role ID (Copy Role ID)", type: ApplicationCommandOptionType.String, required: true })
+    playerRoleId: string,
+    @SlashOption({ name: "kib", description: "Kib/spectator role ID (Copy Role ID)", type: ApplicationCommandOptionType.String, required: true })
+    kibRoleId: string,
+    @SlashOption({
+      name: "kib_thread",
+      description: "Existing kib channel or thread (optional; auto-creates a kib thread if omitted)",
+      type: ApplicationCommandOptionType.Channel,
+      required: false,
+      channelTypes: [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PrivateThread, ChannelType.PublicThread, ChannelType.AnnouncementThread],
+    })
+    kibVenue: GuildBasedChannel | undefined,
+    @SlashOption({
+      name: "log_thread",
+      description: "Existing ST log thread (optional; auto-created under kib channel or town)",
+      type: ApplicationCommandOptionType.Channel,
+      required: false,
+      channelTypes: [ChannelType.PrivateThread, ChannelType.PublicThread],
+    })
+    logThread: GuildBasedChannel | undefined,
+    interaction: CommandInteraction,
+  ): Promise<void> {
+    return this.setupWithRoleIds(stRoleId?.trim(), playerRoleId?.trim(), kibRoleId?.trim(), kibVenue, logThread, interaction);
+  }
+
+  private async setupWithRoleIds(
+    stRoleId: string | undefined,
+    playerRoleId: string | undefined,
+    kibRoleId: string | undefined,
+    kibVenue: GuildBasedChannel | undefined,
+    logThread: GuildBasedChannel | undefined,
+    interaction: CommandInteraction,
+  ): Promise<void> {
     if (!interaction.guildId || !interaction.channelId || !interaction.guild) {
       await replyOrEditInteraction(interaction, {
         content: "This command must be used in a server channel.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const roleOptions = [
+      { name: "st", id: stRoleId },
+      { name: "player_role", id: playerRoleId },
+      { name: "kib", id: kibRoleId },
+    ];
+    // Never use @everyone as an extra role that grants storyteller command access.
+    const invalid = roleOptions.find(({ id }) => !id || id === interaction.guildId);
+    if (invalid) {
+      await replyOrEditInteraction(interaction, {
+        content: `Choose an existing role from this server for \`${invalid.name}\` (not @everyone).`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    if (!(await requireCommandAccess(interaction, { extraRoleIds: [stRoleId!] }))) return;
+
+    // Fetch the actual role list for this guild, not a cached role object or a shared default.
+    const guild = interaction.guild;
+    const roles = await guild.roles.fetch().catch((error: unknown) => {
+      log("warn", "game.setup.roles.fetch.failed", { guildId: guild.id, ...serializeError(error) });
+      return null;
+    });
+    if (!roles) {
+      await replyOrEditInteraction(interaction, {
+        content: "I could not load roles from this server. Please try again.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    const stRole = roles.get(stRoleId!);
+    const playerRole = roles.get(playerRoleId!);
+    const kibRole = roles.get(kibRoleId!);
+    if (!stRole || !playerRole || !kibRole) {
+      const missing = roleOptions.filter(({ id }) => !roles.has(id!));
+      log("warn", "game.setup.roles.invalid", { guildId: guild.id, roleOptions: missing });
+      await replyOrEditInteraction(interaction, {
+        content: `These roles do not exist on this server: ${missing.map(({ name }) => `\`${name}\``).join(", ")}. Choose them again from this server.`,
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -172,7 +255,16 @@ export class GameCommandsMinimal {
     const kibIsChannel = Boolean(kibVenue && isKibChannelVenue(kibVenue));
 
     await setInteractionProgress(interaction, "Assigning roles…");
-    await addRoleToUser(interaction.guild, interaction.user.id, stRole.id);
+    if (
+      interactionMemberHasRole(interaction, stRole.id) !== true &&
+      !(await addRoleToUser(guild, interaction.user.id, stRole.id, { operation: "game.setup" }))
+    ) {
+      await replyOrEditInteraction(interaction, {
+        content: `I could not assign <@&${stRole.id}> on this server. Make sure Grimkeeper has Manage Roles and its highest role is above the storyteller role. No game was created.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     await applyGameChannelPermissions(
       interaction.guild!,
       interaction.channelId,
